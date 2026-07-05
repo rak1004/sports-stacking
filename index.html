@@ -1,0 +1,775 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>스포츠스태킹 실시간 리더보드</title>
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- React 및 ReactDOM CDN (v18) -->
+    <script src="https://unpkg.com/react@18/umd/react.production.min.js" crossorigin></script>
+    <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js" crossorigin></script>
+    <!-- Babel (브라우저에서 JSX 변환용) -->
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Pretendard:wght@400;600;700;900&display=swap');
+        body {
+            font-family: 'Pretendard', sans-serif;
+        }
+    </style>
+</head>
+<body class="bg-slate-950 text-slate-100 min-h-screen">
+
+    <div id="root"></div>
+
+    <script type="text/babel">
+        const { useState, useEffect, useMemo, useRef } = React;
+
+        // --- SVG 아이콘 컴포넌트 직접 정의 (lucide-react 호환성 확보) ---
+        const Trophy = ({ className }) => (
+            <svg className={className} xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
+                <path strokeLinecap="round" strokeLinejoin="round" d="M6 9V2h12v7M6 18H4a2 2 0 01-2-2v-3a2 2 0 012-2h2m12 7h2a2 2 0 002-2v-3a2 2 0 00-2-2h-2M6 18v3a1 1 0 001 1h10a1 1 0 001-1v-3m-12 0h12" />
+            </svg>
+        );
+
+        const Crown = ({ className, fill = "none" }) => (
+            <svg className={className} xmlns="http://www.w3.org/2000/svg" fill={fill} viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
+                <path strokeLinecap="round" strokeLinejoin="round" d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z" />
+            </svg>
+        );
+
+        const Medal = ({ className }) => (
+            <svg className={className} xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
+                <path strokeLinecap="round" strokeLinejoin="round" d="M12 8v13m0-13V6a2 2 0 112 2h-2zm0 0V6a2 2 0 10-2 2h2zm0 0a4 4 0 110 8 4 4 0 010-8z" />
+            </svg>
+        );
+
+        const RefreshCw = ({ className }) => (
+            <svg className={className} xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
+                <path strokeLinecap="round" strokeLinejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 1121.21 7.89M9 11l3-3m0 0l3 3m-3-3v8" />
+            </svg>
+        );
+
+        const Database = ({ className }) => (
+            <svg className={className} xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
+                <path strokeLinecap="round" strokeLinejoin="round" d="M4 7v10c0 2.21 3.582 4 8 4s8-1.79 8-4V7M4 7c0 2.21 3.582 4 8 4s8-1.79 8-4M4 7c0-2.21 3.582-4 8-4s8 1.79 8 4m0 5c0 2.21-3.582 4-8 4s-8-1.79-8-4" />
+            </svg>
+        );
+
+        const Search = ({ className }) => (
+            <svg className={className} xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
+                <path strokeLinecap="round" strokeLinejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+            </svg>
+        );
+
+        const Users = ({ className }) => (
+            <svg className={className} xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
+                <path strokeLinecap="round" strokeLinejoin="round" d="M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197M13 7a4 4 0 11-8 0 4 4 0 018 0z" />
+            </svg>
+        );
+
+        const Volume2 = ({ className }) => (
+            <svg className={className} xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
+                <path strokeLinecap="round" strokeLinejoin="round" d="M15.536 8.464a5 5 0 010 7.072m2.828-9.9a9 9 0 010 12.728M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z" />
+            </svg>
+        );
+
+        const VolumeX = ({ className }) => (
+            <svg className={className} xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
+                <path strokeLinecap="round" strokeLinejoin="round" d="M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15zm12.364-5.636l-3.536 3.536m0-3.536l3.536 3.536" />
+            </svg>
+        );
+
+        const Sparkles = ({ className }) => (
+            <svg className={className} xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
+                <path strokeLinecap="round" strokeLinejoin="round" d="M5 3v4M3 5h4M6 17v4m-2-2h4m5-16l2.286 6.857L21 12l-5.714 2.143L13 21l-2.286-6.857L5 12l5.714-2.143L13 3z" />
+            </svg>
+        );
+
+        const Info = ({ className }) => (
+            <svg className={className} xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
+                <path strokeLinecap="round" strokeLinejoin="round" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+            </svg>
+        );
+
+        const Check = ({ className }) => (
+            <svg className={className} xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="3">
+                <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
+            </svg>
+        );
+
+        const FileSpreadsheet = ({ className }) => (
+            <svg className={className} xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
+                <path strokeLinecap="round" strokeLinejoin="round" d="M9 17v-2m3 2v-4m3 4v-6m2 10H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+            </svg>
+        );
+
+        const Sliders = ({ className }) => (
+            <svg className={className} xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
+                <path strokeLinecap="round" strokeLinejoin="round" d="M12 6V4m0 2a2 2 0 100 4m0-4a2 2 0 110 4m-6 8a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4m6 6v10m6-2a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4" />
+            </svg>
+        );
+
+        const ChevronRight = ({ className }) => (
+            <svg className={className} xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
+                <path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" />
+            </svg>
+        );
+
+        const AlertCircle = ({ className }) => (
+            <svg className={className} xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
+                <path strokeLinecap="round" strokeLinejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
+            </svg>
+        );
+
+        // --- 초기 더미 데이터 ---
+        const INITIAL_MOCK_DATA = {
+            "3-1": [
+                { no: 1, name: "김민준", record: 9.85 },
+                { no: 2, name: "이서윤", record: 11.20 },
+                { no: 3, name: "박지우", record: 8.42 },
+                { no: 4, name: "최예준", record: 13.50 },
+                { no: 5, name: "정하윤", record: 10.15 }
+            ],
+            "3-2": [
+                { no: 1, name: "강도윤", record: 12.11 },
+                { no: 2, name: "조서현", record: 9.90 },
+                { no: 3, name: "윤준서", record: 8.15 },
+                { no: 4, name: "장민지", record: 14.25 },
+                { no: 5, name: "임도현", record: 11.02 }
+            ],
+            "3-3": [
+                { no: 1, name: "한지아", record: 10.55 },
+                { no: 2, name: "오유준", record: 7.98 },
+                { no: 3, name: "서은우", record: 12.88 },
+                { no: 4, name: "신수아", record: 9.34 },
+                { no: 5, name: "권우진", record: 11.45 }
+            ],
+            "4-1": [
+                { no: 1, name: "황주원", record: 7.52 },
+                { no: 2, name: "안서진", record: 9.40 },
+                { no: 3, name: "송민재", record: 8.89 },
+                { no: 4, name: "전하율", record: 11.20 },
+                { no: 5, name: "홍지훈", record: 10.05 }
+            ],
+            "4-2": [
+                { no: 1, name: "양예은", record: 8.12 },
+                { no: 2, name: "손현우", record: 6.95 },
+                { no: 3, name: "고유나", record: 12.01 },
+                { no: 4, name: "문건우", record: 9.88 },
+                { no: 5, name: "유시은", record: 8.43 }
+            ],
+            "4-3": [
+                { no: 1, name: "배시우", record: 11.50 },
+                { no: 2, name: "백지아", record: 8.76 },
+                { no: 3, name: "허준우", record: 7.21 },
+                { no: 4, name: "노채원", record: 10.30 },
+                { no: 5, name: "남태양", record: 9.15 }
+            ],
+            "4-4": [
+                { no: 1, name: "심하은", record: 8.24 },
+                { no: 2, name: "하도율", record: 11.89 },
+                { no: 3, name: "곽민서", record: 7.02 },
+                { no: 4, name: "성진우", record: 9.60 },
+                { no: 5, name: "차서현", record: 13.11 }
+            ],
+            "5-1": [
+                { no: 1, name: "구본우", record: 6.88 },
+                { no: 2, name: "우연우", record: 8.54 },
+                { no: 3, name: "성소율", record: 7.92 },
+                { no: 4, name: "민지환", record: 10.22 },
+                { no: 5, name: "진수민", record: 6.12 }
+            ],
+            "5-2": [
+                { no: 1, name: "류현서", record: 7.45 },
+                { no: 2, name: "엄지안", record: 8.30 },
+                { no: 3, name: "지은찬", record: 5.92 },
+                { no: 4, name: "원서율", record: 9.10 },
+                { no: 5, name: "천동현", record: 11.50 }
+            ],
+            "5-3": [
+                { no: 1, name: "방은우", record: 6.55 },
+                { no: 2, name: "공민아", record: 7.85 },
+                { no: 3, name: "현도윤", record: 9.65 },
+                { no: 4, name: "함하린", record: 8.12 },
+                { no: 5, name: "염진우", record: 12.40 }
+            ],
+            "5-4": [
+                { no: 1, name: "주태희", record: 7.01 },
+                { no: 2, name: "설우진", record: 6.78 },
+                { no: 3, name: "변지은", record: 9.20 },
+                { no: 4, name: "채민재", record: 8.44 },
+                { no: 5, name: "지수아", record: 10.10 }
+            ]
+        };
+
+        function App() {
+            const [data, setData] = useState(INITIAL_MOCK_DATA);
+            const [connectionType, setConnectionType] = useState('mock');
+            const [spreadsheetUrl, setSpreadsheetUrl] = useState('');
+            const [isLoading, setIsLoading] = useState(false);
+            const [errorMsg, setErrorMsg] = useState('');
+            const [lastUpdated, setLastUpdated] = useState(new Date());
+            
+            const [activeTab, setActiveTab] = useState('overall');
+            const [selectedGrade, setSelectedGrade] = useState(3);
+            const [selectedClass, setSelectedClass] = useState('3-1');
+            
+            const [searchQuery, setSearchQuery] = useState('');
+            const [soundEnabled, setSoundEnabled] = useState(true);
+            const [autoRefreshInterval, setAutoRefreshInterval] = useState(30);
+            const [confettiActive, setConfettiActive] = useState(false);
+            const [newFirstPlaceEffect, setNewFirstPlaceEffect] = useState(null);
+
+            const [simSelectedClass, setSimSelectedClass] = useState('3-1');
+            const [simSelectedStudentIndex, setSimSelectedStudentIndex] = useState(0);
+            const [simRecordValue, setSimRecordValue] = useState('');
+
+            const refreshTimerRef = useRef(null);
+
+            const playSound = (type) => {
+                if (!soundEnabled) return;
+                try {
+                    const ctx = new (window.AudioContext || window.webkitAudioContext)();
+                    const osc = ctx.createOscillator();
+                    const gain = ctx.createGain();
+                    osc.connect(gain);
+                    gain.connect(ctx.destination);
+
+                    if (type === 'success') {
+                        osc.frequency.setValueAtTime(587.33, ctx.currentTime);
+                        osc.frequency.setValueAtTime(880, ctx.currentTime + 0.1);
+                        gain.gain.setValueAtTime(0.1, ctx.currentTime);
+                        gain.gain.exponentialRampToValueAtTime(0.01, ctx.currentTime + 0.4);
+                        osc.start();
+                        osc.stop(ctx.currentTime + 0.4);
+                    } else if (type === 'fanfare') {
+                        const now = ctx.currentTime;
+                        const freqs = [523.25, 659.25, 783.99, 1046.50];
+                        freqs.forEach((f, i) => {
+                            const o = ctx.createOscillator();
+                            const g = ctx.createGain();
+                            o.connect(g);
+                            g.connect(ctx.destination);
+                            o.frequency.value = f;
+                            g.gain.setValueAtTime(0.05, now + i * 0.08);
+                            g.gain.exponentialRampToValueAtTime(0.001, now + i * 0.08 + 0.5);
+                            o.start(now + i * 0.08);
+                            o.stop(now + i * 0.08 + 0.6);
+                        });
+                    } else if (type === 'click') {
+                        osc.frequency.setValueAtTime(1000, ctx.currentTime);
+                        gain.gain.setValueAtTime(0.05, ctx.currentTime);
+                        gain.gain.exponentialRampToValueAtTime(0.01, ctx.currentTime + 0.05);
+                        osc.start();
+                        osc.stop(ctx.currentTime + 0.05);
+                    }
+                } catch (e) {
+                    console.warn("Audio Context failed", e);
+                }
+            };
+
+            const fetchSheetData = async (silent = false) => {
+                if (!spreadsheetUrl) {
+                    if (!silent) setErrorMsg('구글 스프레드시트 배포 웹앱 URL을 설정 화면에 등록해주세요.');
+                    return;
+                }
+                if (!silent) setIsLoading(true);
+                setErrorMsg('');
+                try {
+                    const res = await fetch(spreadsheetUrl);
+                    if (!res.ok) throw new Error('네트워크 연결 실패');
+                    const json = await res.json();
+                    
+                    if (typeof json === 'object' && json !== null) {
+                        const oldBest = getAbsoluteBest(data);
+                        setData(json);
+                        setLastUpdated(new Date());
+                        
+                        const newBest = getAbsoluteBest(json);
+                        if (oldBest && newBest && newBest.record < oldBest.record && newBest.name !== oldBest.name) {
+                            triggerCelebration(newBest);
+                        } else {
+                            playSound('success');
+                        }
+                    } else {
+                        throw new Error('데이터 구조가 올바르지 않습니다.');
+                    }
+                } catch (err) {
+                    console.error(err);
+                    setErrorMsg(`데이터 로드 에러: ${err.message}. 웹앱 배포 설정 상태를 확인하세요.`);
+                } finally {
+                    setIsLoading(false);
+                }
+            };
+
+            const getAbsoluteBest = (currentData) => {
+                let best = null;
+                Object.entries(currentData).forEach(([className, list]) => {
+                    list.forEach(student => {
+                        if (!best || student.record < best.record) {
+                            best = { ...student, className };
+                        }
+                    });
+                });
+                return best;
+            };
+
+            const triggerCelebration = (student) => {
+                setConfettiActive(true);
+                setNewFirstPlaceEffect(student);
+                playSound('fanfare');
+                setTimeout(() => setConfettiActive(false), 5000);
+                setTimeout(() => setNewFirstPlaceEffect(null), 8000);
+            };
+
+            useEffect(() => {
+                if (connectionType === 'sheet' && autoRefreshInterval > 0 && spreadsheetUrl) {
+                    refreshTimerRef.current = setInterval(() => {
+                        fetchSheetData(true);
+                    }, autoRefreshInterval * 1000);
+                }
+                return () => {
+                    if (refreshTimerRef.current) clearInterval(refreshTimerRef.current);
+                };
+            }, [connectionType, autoRefreshInterval, spreadsheetUrl, data]);
+
+            const handleSimSave = () => {
+                const list = data[simSelectedClass] || [];
+                const student = list[simSelectedStudentIndex];
+                if (!student) return;
+
+                const parsedRecord = parseFloat(simRecordValue);
+                if (isNaN(parsedRecord) || parsedRecord <= 0) {
+                    setErrorMsg('기록은 올바른 숫자여야 합니다.');
+                    return;
+                }
+
+                const oldBest = getAbsoluteBest(data);
+                const updatedData = { ...data };
+                updatedData[simSelectedClass] = list.map((s, i) => 
+                    i === simSelectedStudentIndex ? { ...s, record: parsedRecord } : s
+                );
+
+                setData(updatedData);
+                setLastUpdated(new Date());
+                setErrorMsg('');
+                playSound('success');
+
+                const newBest = getAbsoluteBest(updatedData);
+                if (newBest && (!oldBest || newBest.record < oldBest.record) && (newBest.name !== oldBest?.name || newBest.className !== oldBest?.className)) {
+                    triggerCelebration(newBest);
+                }
+            };
+
+            useEffect(() => {
+                const list = data[simSelectedClass] || [];
+                const student = list[simSelectedStudentIndex];
+                if (student) {
+                    setSimRecordValue(student.record.toString());
+                } else {
+                    setSimSelectedStudentIndex(0);
+                }
+            }, [simSelectedClass, simSelectedStudentIndex, data]);
+
+            const allStudents = useMemo(() => {
+                const flat = [];
+                Object.entries(data).forEach(([className, list]) => {
+                    const match = className.match(/^([345])-([1234])$/);
+                    if (match) {
+                        const grade = parseInt(match[1]);
+                        list.forEach(student => {
+                            flat.push({ ...student, className, grade });
+                        });
+                    }
+                });
+                return flat.sort((a, b) => a.record - b.record);
+            }, [data]);
+
+            const filteredStudents = useMemo(() => {
+                if (!searchQuery.trim()) return allStudents;
+                return allStudents.filter(s => 
+                    s.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
+                    s.className.includes(searchQuery)
+                );
+            }, [allStudents, searchQuery]);
+
+            const overallTop10 = useMemo(() => allStudents.slice(0, 10), [allStudents]);
+
+            const gradeTop10 = useMemo(() => {
+                const gradesData = { 3: [], 4: [], 5: [] };
+                allStudents.forEach(s => {
+                    if (gradesData[s.grade] && gradesData[s.grade].length < 10) {
+                        gradesData[s.grade].push(s);
+                    }
+                });
+                return gradesData;
+            }, [allStudents]);
+
+            const classList = useMemo(() => Object.keys(data).sort(), [data]);
+
+            const selectedClassRankings = useMemo(() => {
+                const list = data[selectedClass] || [];
+                return [...list].sort((a, b) => a.record - b.record);
+            }, [data, selectedClass]);
+
+            const handleConnectionChange = (type) => {
+                setConnectionType(type);
+                playSound('click');
+                if (type === 'mock') {
+                    setData(INITIAL_MOCK_DATA);
+                    setErrorMsg('');
+                } else {
+                    if (spreadsheetUrl) {
+                        fetchSheetData();
+                    } else {
+                        setActiveTab('settings');
+                        setErrorMsg('구글 시트 연동을 위해 웹앱 URL을 입력해주세요.');
+                    }
+                }
+            };
+
+            return (
+                <div className="relative overflow-x-hidden min-h-screen bg-slate-950 text-slate-100 pb-16">
+                    {/* 데코 레이어 */}
+                    <div className="absolute top-0 left-1/4 w-96 h-96 bg-amber-500/10 rounded-full blur-3xl pointer-events-none"></div>
+                    <div className="absolute bottom-20 right-1/4 w-96 h-96 bg-sky-500/10 rounded-full blur-3xl pointer-events-none"></div>
+
+                    {/* 폭죽 효과 */}
+                    {confettiActive && (
+                        <div className="fixed inset-0 pointer-events-none z-50 flex items-center justify-center overflow-hidden">
+                            {[...Array(40)].map((_, i) => (
+                                <div 
+                                    key={i} 
+                                    className={`absolute w-3 h-3 rounded-full bg-amber-400 animate-ping`}
+                                    style={{
+                                        left: `${Math.random() * 100}%`,
+                                        top: `${Math.random() * 100}%`,
+                                        animationDuration: `${1.5 + Math.random() * 2}s`
+                                    }}
+                                />
+                            ))}
+                        </div>
+                    )}
+
+                    {/* 알림 배너 */}
+                    {newFirstPlaceEffect && (
+                        <div className="fixed top-6 left-1/2 -translate-x-1/2 z-50 w-full max-w-md px-4 animate-bounce">
+                            <div className="bg-gradient-to-r from-amber-600 via-yellow-500 to-amber-600 rounded-2xl p-0.5 shadow-2xl">
+                                <div className="bg-slate-900 rounded-2xl p-4 flex items-center gap-4">
+                                    <div className="bg-amber-500/20 p-3 rounded-xl">
+                                        <Crown className="w-8 h-8 text-amber-400" fill="rgba(245,158,11,1)" />
+                                    </div>
+                                    <div className="flex-1">
+                                        <p className="text-xs font-semibold text-amber-400 tracking-wider">NEW RECORD BEST!</p>
+                                        <h4 className="text-lg font-bold mt-0.5">{newFirstPlaceEffect.className} {newFirstPlaceEffect.name}</h4>
+                                        <p className="text-slate-300 text-xs">최고기록 갱신: <span className="text-amber-300 font-extrabold">{newFirstPlaceEffect.record.toFixed(2)}초</span></p>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    )}
+
+                    <header className="border-b border-slate-800 bg-slate-900/80 backdrop-blur sticky top-0 z-40">
+                        <div className="max-w-7xl mx-auto px-4 py-4 flex flex-col sm:flex-row items-center justify-between gap-4">
+                            <div className="flex items-center gap-3">
+                                <div className="bg-gradient-to-br from-amber-500 to-yellow-400 p-2 rounded-xl">
+                                    <Trophy className="w-6 h-6 text-slate-950" />
+                                </div>
+                                <div>
+                                    <div className="flex items-center gap-2">
+                                        <span className="px-2 py-0.5 text-[10px] font-bold bg-amber-500/10 text-amber-400 rounded-full border border-amber-500/20">실시간 연동</span>
+                                        <span className="text-xs text-slate-400">초등 3~5학년</span>
+                                    </div>
+                                    <h1 className="text-xl font-extrabold tracking-tight">스포츠스태킹 리더보드</h1>
+                                </div>
+                            </div>
+
+                            <div className="flex flex-wrap items-center gap-3">
+                                <div className="flex p-0.5 bg-slate-950 rounded-xl border border-slate-800">
+                                    <button onClick={() => handleConnectionChange('mock')} className={`px-3 py-1.5 text-xs font-semibold rounded-lg ${connectionType === 'mock' ? 'bg-slate-800 text-amber-400' : 'text-slate-400'}`}>
+                                        <Sliders className="w-3.5 h-3.5 inline mr-1" /> 데모
+                                    </button>
+                                    <button onClick={() => handleConnectionChange('sheet')} className={`px-3 py-1.5 text-xs font-semibold rounded-lg ${connectionType === 'sheet' ? 'bg-slate-800 text-emerald-400' : 'text-slate-400'}`}>
+                                        <FileSpreadsheet className="w-3.5 h-3.5 inline mr-1" /> 구글연동
+                                    </button>
+                                </div>
+
+                                {connectionType === 'sheet' && (
+                                    <button onClick={() => { playSound('click'); fetchSheetData(); }} disabled={isLoading} className="p-2 rounded-xl bg-slate-800 border border-slate-700">
+                                        <RefreshCw className={`w-4 h-4 ${isLoading ? 'animate-spin text-emerald-400' : ''}`} />
+                                    </button>
+                                )}
+
+                                <button onClick={() => setSoundEnabled(!soundEnabled)} className="p-2 rounded-xl bg-slate-800 border border-slate-700">
+                                    {soundEnabled ? <Volume2 className="w-4 h-4 text-amber-400" /> : <VolumeX className="w-4 h-4" />}
+                                </button>
+                            </div>
+                        </div>
+                    </header>
+
+                    <main className="max-w-7xl mx-auto px-4 py-8">
+                        {errorMsg && (
+                            <div className="mb-6 p-4 bg-red-500/10 border border-red-500/20 text-red-400 rounded-2xl flex items-start gap-3 text-sm">
+                                <AlertCircle className="w-5 h-5 shrink-0" />
+                                <div><span className="font-bold">안내: </span>{errorMsg}</div>
+                            </div>
+                        )}
+
+                        <div className="mb-8 flex flex-wrap items-center justify-between gap-4 p-4 bg-slate-900/40 rounded-2xl border border-slate-800 text-sm">
+                            <div className="flex items-center gap-3">
+                                <Database className="w-4 h-4 text-amber-500" />
+                                <span className="text-slate-400">상태:</span>
+                                <span className={`px-2 py-0.5 rounded-full text-xs font-medium ${connectionType === 'mock' ? 'bg-amber-400/10 text-amber-400' : 'bg-emerald-400/10 text-emerald-400'}`}>
+                                    {connectionType === 'mock' ? '시뮬레이터 모드' : '구글 실시간 연동 중'}
+                                </span>
+                            </div>
+                            <div className="text-xs text-slate-400">마지막 동기화: {lastUpdated.toLocaleTimeString()}</div>
+                        </div>
+
+                        {/* 탭 버튼 */}
+                        <div className="flex flex-wrap gap-1 mb-8 border-b border-slate-800">
+                            {[
+                                { id: 'overall', label: '전체 통합 TOP 10', icon: Crown },
+                                { id: 'grade', label: '학년별 TOP 10', icon: Trophy },
+                                { id: 'class', label: '학급별 기록', icon: Users },
+                                { id: 'sim', label: '체육관 시뮬레이터', icon: Sliders },
+                                { id: 'settings', label: '구글시트 연동 방법', icon: FileSpreadsheet }
+                            ].map(tab => (
+                                <button
+                                    key={tab.id}
+                                    onClick={() => { playSound('click'); setActiveTab(tab.id); }}
+                                    className={`flex items-center gap-2 px-4 py-3 text-sm font-semibold border-b-2 transition-all ${
+                                        activeTab === tab.id ? 'border-amber-500 text-amber-400 bg-amber-500/5' : 'border-transparent text-slate-400 hover:text-slate-200'
+                                    }`}
+                                >
+                                    <tab.icon className="w-4 h-4" />
+                                    {tab.label}
+                                </button>
+                            ))}
+                        </div>
+
+                        {/* 검색바 */}
+                        {['overall', 'grade', 'class'].includes(activeTab) && (
+                            <div className="mb-8 max-w-md relative">
+                                <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-500" />
+                                <input
+                                    type="text"
+                                    placeholder="학생 이름 또는 학급 검색 (예: 김민준, 4-2)..."
+                                    value={searchQuery}
+                                    onChange={(e) => setSearchQuery(e.target.value)}
+                                    className="w-full bg-slate-900 border border-slate-800 rounded-xl py-2 pl-10 pr-4 text-sm focus:outline-none focus:border-amber-500"
+                                />
+                            </div>
+                        )}
+
+                        {/* 1. 전체 통합 탭 */}
+                        {activeTab === 'overall' && (
+                            <div className="space-y-8">
+                                {searchQuery ? (
+                                    <div className="grid gap-3 sm:grid-cols-2">
+                                        {filteredStudents.slice(0, 10).map((student, idx) => (
+                                            <div key={idx} className="bg-slate-900/60 border border-slate-800 p-4 rounded-xl flex justify-between items-center">
+                                                <div>
+                                                    <span className="text-slate-500 text-xs font-bold mr-2">#{idx+1}</span>
+                                                    <span className="font-bold">{student.name}</span>
+                                                    <span className="text-xs text-slate-500 ml-2">{student.className}반 • {student.no}번</span>
+                                                </div>
+                                                <div className="text-amber-400 font-extrabold">{student.record.toFixed(2)}초</div>
+                                            </div>
+                                        ))}
+                                    </div>
+                                ) : (
+                                    <div className="space-y-8">
+                                        {/* 포디엄 */}
+                                        <div className="grid gap-6 md:grid-cols-3 max-w-5xl mx-auto">
+                                            {/* 2등 */}
+                                            {overallTop10[1] && (
+                                                <div className="md:order-1 bg-slate-900 border border-slate-800 rounded-2xl p-6 flex flex-col justify-between shadow-xl">
+                                                    <div className="flex justify-between">
+                                                        <span className="text-xs font-bold text-slate-400">2ND PLACE</span>
+                                                        <Medal className="w-8 h-8 text-slate-400" />
+                                                    </div>
+                                                    <div className="mt-4">
+                                                        <span className="text-xs text-indigo-400 px-2 py-0.5 bg-indigo-500/10 rounded">{overallTop10[1].className}반</span>
+                                                        <h3 className="text-lg font-bold text-slate-200 mt-2">{overallTop10[1].name}</h3>
+                                                    </div>
+                                                    <div className="mt-6 pt-3 border-t border-slate-800 flex justify-between items-end">
+                                                        <span className="text-2xl font-black text-slate-300">{overallTop10[1].record.toFixed(2)}초</span>
+                                                    </div>
+                                                </div>
+                                            )}
+                                            {/* 1등 */}
+                                            {overallTop10[0] && (
+                                                <div className="md:order-2 bg-gradient-to-b from-amber-950/20 via-slate-900 to-slate-950 border border-amber-500/30 rounded-2xl p-8 flex flex-col justify-between shadow-2xl relative">
+                                                    <div className="absolute -top-4 left-1/2 -translate-x-1/2 text-amber-500">
+                                                        <Crown className="w-10 h-10" fill="rgba(245,158,11,1)" />
+                                                    </div>
+                                                    <div className="flex justify-between mt-2">
+                                                        <span className="text-xs font-bold text-amber-400">1ST PLACE</span>
+                                                    </div>
+                                                    <div className="mt-4 text-center">
+                                                        <span className="text-xs text-amber-400 px-2 py-0.5 bg-amber-500/10 rounded border border-amber-500/20">{overallTop10[0].className}반</span>
+                                                        <h3 className="text-xl font-bold text-slate-100 mt-2">{overallTop10[0].name}</h3>
+                                                    </div>
+                                                    <div className="mt-6 pt-3 border-t border-amber-500/10 text-center">
+                                                        <span className="text-3xl font-black text-amber-400">{overallTop10[0].record.toFixed(2)}초</span>
+                                                    </div>
+                                                </div>
+                                            )}
+                                            {/* 3등 */}
+                                            {overallTop10[2] && (
+                                                <div className="md:order-3 bg-slate-900 border border-slate-800 rounded-2xl p-6 flex flex-col justify-between shadow-xl">
+                                                    <div className="flex justify-between">
+                                                        <span className="text-xs font-bold text-amber-700">3RD PLACE</span>
+                                                        <Medal className="w-8 h-8 text-amber-700" />
+                                                    </div>
+                                                    <div className="mt-4">
+                                                        <span className="text-xs text-indigo-400 px-2 py-0.5 bg-indigo-500/10 rounded">{overallTop10[2].className}반</span>
+                                                        <h3 className="text-lg font-bold text-slate-200 mt-2">{overallTop10[2].name}</h3>
+                                                    </div>
+                                                    <div className="mt-6 pt-3 border-t border-slate-800 flex justify-between items-end">
+                                                        <span className="text-2xl font-black text-amber-600">{overallTop10[2].record.toFixed(2)}초</span>
+                                                    </div>
+                                                </div>
+                                            )}
+                                        </div>
+
+                                        {/* 4~10위 */}
+                                        <div className="bg-slate-900/40 border border-slate-800 rounded-2xl overflow-hidden max-w-4xl mx-auto">
+                                            <div className="px-6 py-4 border-b border-slate-800 bg-slate-900/60 font-bold text-slate-400 text-sm">4위 ~ 10위 대기열</div>
+                                            <div className="divide-y divide-slate-800">
+                                                {overallTop10.slice(3).map((student, idx) => (
+                                                    <div key={idx} className="px-6 py-4 flex justify-between items-center hover:bg-slate-900/20">
+                                                        <div className="flex items-center gap-3">
+                                                            <span className="w-6 text-sm text-slate-500">#{idx+4}</span>
+                                                            <span className="font-bold">{student.name}</span>
+                                                            <span className="px-2 py-0.5 text-xs text-slate-400 bg-slate-800 rounded">{student.className}</span>
+                                                        </div>
+                                                        <span className="font-extrabold text-slate-300">{student.record.toFixed(2)}초</span>
+                                                    </div>
+                                                ))}
+                                            </div>
+                                        </div>
+                                    </div>
+                                )}
+                            </div>
+                        )}
+
+                        {/* 2. 학년별 TOP 10 */}
+                        {activeTab === 'grade' && (
+                            <div className="space-y-6">
+                                <div className="flex justify-center gap-2 max-w-md mx-auto p-1 bg-slate-900 border border-slate-800 rounded-2xl">
+                                    {[3, 4, 5].map(grade => (
+                                        <button key={grade} onClick={() => setSelectedGrade(grade)} className={`flex-1 py-2 text-sm font-bold rounded-xl ${selectedGrade === grade ? 'bg-indigo-600 text-white' : 'text-slate-400'}`}>
+                                            {grade}학년
+                                        </button>
+                                    ))}
+                                </div>
+                                <div className="bg-slate-900/40 border border-slate-800 rounded-3xl p-6 max-w-4xl mx-auto">
+                                    <h3 className="text-lg font-bold mb-4">{selectedGrade}학년 상위 10위</h3>
+                                    <div className="space-y-2">
+                                        {(gradeTop10[selectedGrade] || []).map((student, idx) => (
+                                            <div key={idx} className={`p-4 rounded-xl flex justify-between items-center border ${idx === 0 ? 'bg-amber-500/10 border-amber-500/20' : 'bg-slate-950/60 border-slate-800'}`}>
+                                                <div className="flex items-center gap-3">
+                                                    <span className="font-bold w-6 text-sm text-slate-400">#{idx+1}</span>
+                                                    <span className="font-extrabold">{student.name}</span>
+                                                    <span className="text-xs text-indigo-400 bg-indigo-500/10 px-2 py-0.5 rounded">{student.className}</span>
+                                                </div>
+                                                <span className="font-black">{student.record.toFixed(2)}초</span>
+                                            </div>
+                                        ))}
+                                    </div>
+                                </div>
+                            </div>
+                        )}
+
+                        {/* 3. 학급별 리더보드 */}
+                        {activeTab === 'class' && (
+                            <div className="grid gap-8 lg:grid-cols-4">
+                                <div className="lg:col-span-1 bg-slate-900/40 border border-slate-800 rounded-2xl p-4">
+                                    <h4 className="text-sm font-bold text-slate-400 mb-3">반 목록</h4>
+                                    <div className="grid grid-cols-2 lg:grid-cols-1 gap-1">
+                                        {classList.map(cls => (
+                                            <button key={cls} onClick={() => setSelectedClass(cls)} className={`p-2 rounded-lg text-xs font-bold text-left ${selectedClass === cls ? 'bg-sky-500/10 text-sky-400 border border-sky-500/20' : 'text-slate-400'}`}>
+                                                {cls} 반
+                                            </button>
+                                        ))}
+                                    </div>
+                                </div>
+                                <div className="lg:col-span-3 bg-slate-900/40 border border-slate-800 rounded-3xl p-6">
+                                    <h3 className="text-lg font-bold mb-4">{selectedClass}반 상세 현황</h3>
+                                    <div className="space-y-2">
+                                        {selectedClassRankings.map((student, idx) => (
+                                            <div key={idx} className={`p-4 rounded-xl flex justify-between items-center border ${idx === 0 ? 'bg-amber-500/10 border-amber-500/20' : 'bg-slate-950/40 border-slate-800'}`}>
+                                                <div className="flex items-center gap-3">
+                                                    <span className="w-6 text-xs text-slate-500">#{idx+1}</span>
+                                                    <span className="font-extrabold">{student.name}</span>
+                                                    <span className="text-xs text-slate-500">번호: {student.no}</span>
+                                                </div>
+                                                <span className="font-black">{student.record.toFixed(2)}초</span>
+                                            </div>
+                                        ))}
+                                    </div>
+                                </div>
+                            </div>
+                        )}
+
+                        {/* 4. 시뮬레이터 */}
+                        {activeTab === 'sim' && (
+                            <div className="max-w-4xl mx-auto bg-slate-900/40 border border-slate-800 rounded-3xl p-6">
+                                <h3 className="text-lg font-bold mb-4">가상 기록 변경 시스템</h3>
+                                <div className="grid gap-4 md:grid-cols-3">
+                                    <div>
+                                        <label className="block text-xs font-bold text-slate-400 mb-1">반 선택</label>
+                                        <select value={simSelectedClass} onChange={e => { setSimSelectedClass(e.target.value); setSimSelectedStudentIndex(0); }} className="w-full bg-slate-900 border border-slate-800 rounded-xl p-3 text-sm text-slate-200 focus:outline-none">
+                                            {classList.map(cls => <option key={cls} value={cls}>{cls}반</option>)}
+                                        </select>
+                                    </div>
+                                    <div>
+                                        <label className="block text-xs font-bold text-slate-400 mb-1">학생 선택</label>
+                                        <select value={simSelectedStudentIndex} onChange={e => setSimSelectedStudentIndex(parseInt(e.target.value))} className="w-full bg-slate-900 border border-slate-800 rounded-xl p-3 text-sm text-slate-200 focus:outline-none">
+                                            {(data[simSelectedClass] || []).map((st, idx) => (
+                                                <option key={st.no} value={idx}>{st.name} ({st.record}초)</option>
+                                            ))}
+                                        </select>
+                                    </div>
+                                    <div>
+                                        <label className="block text-xs font-bold text-slate-400 mb-1">새 기록 변경 (초)</label>
+                                        <div className="flex gap-2">
+                                            <input type="number" step="0.01" value={simRecordValue} onChange={e => setSimRecordValue(e.target.value)} className="flex-1 bg-slate-900 border border-slate-800 rounded-xl p-3 text-sm text-slate-200 focus:outline-none" />
+                                            <button onClick={handleSimSave} className="bg-emerald-600 hover:bg-emerald-500 text-slate-950 font-bold px-4 rounded-xl text-xs">적용</button>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        )}
+
+                        {/* 5. 연동 안내 */}
+                        {activeTab === 'settings' && (
+                            <div className="max-w-4xl mx-auto space-y-6">
+                                <div className="bg-slate-900/40 border border-slate-800 rounded-3xl p-6">
+                                    <h3 className="text-lg font-bold mb-4">구글 연동 설정</h3>
+                                    <div className="space-y-4">
+                                        <div>
+                                            <label className="block text-xs font-bold text-slate-400 mb-1">구글 웹앱 배포 URL</label>
+                                            <input type="url" value={spreadsheetUrl} onChange={e => setSpreadsheetUrl(e.target.value)} placeholder="https://script.google.com/macros/s/.../exec" className="w-full bg-slate-950 border border-slate-800 rounded-xl p-3 text-sm font-mono text-slate-200 focus:outline-none focus:border-amber-500" />
+                                        </div>
+                                        <div className="flex justify-end">
+                                            <button onClick={() => { playSound('click'); setConnectionType('sheet'); fetchSheetData(); }} className="bg-amber-500 hover:bg-amber-400 text-slate-950 font-black py-3 px-6 rounded-xl text-sm transition-all">구글연동 시작</button>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        )}
+                    </main>
+                </div>
+            );
+        }
+
+        // React App 렌더링 시작
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<App />);
+    </script>
+</body>
+</html>
